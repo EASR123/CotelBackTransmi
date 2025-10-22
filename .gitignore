@@ -1,0 +1,36 @@
+# ==== Python ====
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# ==== Entorno virtual ====
+.venv/
+env/
+venv/
+ENV/
+
+# ==== Archivos temporales ====
+*.log
+*.pot
+*.pyc
+*.sqlite3
+
+# ==== Django ====
+db.sqlite3
+/media/
+staticfiles/
+
+# ==== IDEs ====
+.vscode/
+.idea/
+*.code-workspace
+
+# ==== Sistema ====
+.DS_Store
+Thumbs.db
+
+# Excluir cliente Oracle
+clientes/utils/oracle_client/
+*.dll
