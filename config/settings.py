@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ------------------------------------------------------------
-# 🔧 Paths y configuración base
+# Paths y configuración base
 # ------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -23,7 +23,7 @@ ALLOWED_HOSTS = [
 ]
 
 # ------------------------------------------------------------
-# 🔌 Aplicaciones instaladas
+# Aplicaciones instaladas
 # ------------------------------------------------------------
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -44,7 +44,7 @@ INSTALLED_APPS = [
 ]
 
 # ------------------------------------------------------------
-# 🌍 Middleware
+# Middleware
 # ------------------------------------------------------------
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",  # Debe ir antes del CommonMiddleware
@@ -77,7 +77,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # ------------------------------------------------------------
-# 🗄️ Base de datos
+# Base de datos
 # ------------------------------------------------------------
 DATABASES = {
     "default": {
@@ -91,17 +91,17 @@ DATABASES = {
 }
 
 # ------------------------------------------------------------
-# 👤 Usuario personalizado
+# Usuario personalizado
 # ------------------------------------------------------------
 AUTH_USER_MODEL = "accounts.ClienteNuevo"
 
-# 🔑 Asegurar que Django use el backend correcto
+# Asegurar que Django use el backend correcto
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",  # necesario para AbstractBaseUser personalizado
 ]
 
 # ------------------------------------------------------------
-# 🔐 Configuración de DRF + JWT
+# Configuración de DRF + JWT
 # ------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -126,7 +126,7 @@ SIMPLE_JWT = {
 }
 
 # ------------------------------------------------------------
-# 🌐 CORS y Hosts
+#  CORS y Hosts
 # ------------------------------------------------------------
 CORS_ALLOWED_ORIGINS = [
     o.strip()
@@ -137,7 +137,7 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = True
 
 # ------------------------------------------------------------
-# 🌍 Internacionalización
+#  Internacionalización
 # ------------------------------------------------------------
 LANGUAGE_CODE = "es"
 TIME_ZONE = "America/La_Paz"
@@ -145,10 +145,20 @@ USE_I18N = True
 USE_TZ = True
 
 # ------------------------------------------------------------
-# 🖼️ Archivos estáticos
+#  Archivos estáticos
 # ------------------------------------------------------------
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 DEBUG = True
+
+# ------------------------------------------------------------
+#  Validadores de contraseña
+# ------------------------------------------------------------
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME":"django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME":"django.contrib.auth.password_validation.MinimumLengthValidator","OPTIONS":{"min_length":8}},
+    {"NAME":"django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME":"django.contrib.auth.password_validation.NumericPasswordValidator"},
+]

@@ -8,12 +8,15 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from django.contrib.auth import authenticate
 
+from .permissions import IsAdmin, IsSuperAdmin
+
 from .models import ClienteNuevo
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
     UpdateMeSerializer,
-    ChangePasswordSerializer
+    ChangePasswordSerializer,
+    AdminUserSerializer
 )
 from .permissions import IsSelfOrAdmin
 
@@ -38,14 +41,14 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         user = None
 
-        # 1️⃣ Intentar autenticar por COD_CLIENTE
+        # 1️ Intentar autenticar por COD_CLIENTE
         user = authenticate(
             request=self.context.get("request"),
             username=usuario,
             password=password
         )
 
-        # 2️⃣ Si no se encontró, intentar autenticación por EMAIL
+        # 2️ Si no se encontró, intentar autenticación por EMAIL
         if not user:
             try:
                 cliente = ClienteNuevo.objects.get(EMAIL__iexact=usuario)
@@ -57,13 +60,13 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             except ClienteNuevo.DoesNotExist:
                 pass
 
-        # 3️⃣ Validaciones
+        # 3️ Validaciones
         if not user:
             raise serializers.ValidationError("Credenciales inválidas o usuario no encontrado.")
         if not user.is_active:
             raise serializers.ValidationError("Cuenta desactivada.")
 
-        # 4️⃣ Revisar sincronizado
+        # 4️ Revisar sincronizado
         if hasattr(user, "sincronizado") and user.sincronizado == 0:
             # 🚫 No se genera token todavía
             return {
@@ -78,13 +81,13 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                 "detail": "Debe actualizar sus credenciales antes de continuar.",
             }
 
-        # 5️⃣ Si ya está sincronizado, generar tokens JWT
+        # 5️ Si ya está sincronizado, generar tokens JWT
         data = super().validate({
             "COD_CLIENTE": user.COD_CLIENTE,
             "password": password
         })
 
-        # 6️⃣ Agregar información del usuario
+        # 6️ Agregar información del usuario
         data["user"] = {
             "COD_CLIENTE": user.COD_CLIENTE,
             "NOMBRE_PILA": user.NOMBRE_PILA,
@@ -135,12 +138,15 @@ class MeView(generics.RetrieveUpdateAPIView):
 # CAMBIO DE CONTRASEÑA
 # ===========================================================
 
-class ChangePasswordView(generics.UpdateAPIView):
+class ChangePasswordView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = ChangePasswordSerializer
 
-    def get_object(self):
-        return self.request.user
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"detail": "Contraseña actualizada correctamente."}, status=status.HTTP_200_OK)
 
 
 # ============================================================
@@ -190,7 +196,7 @@ class FirstUpdateView(generics.UpdateAPIView):
 
 
 # ============================================================
-# 👑 CREAR SUPERADMIN
+#  CREAR SUPERADMIN
 # ============================================================
 
 @api_view(["POST"])
@@ -219,10 +225,65 @@ def create_superadmin(request):
         user.save()
 
         return Response({
-            "detail": "✅ Superadmin creado correctamente.",
+            "detail": " Superadmin creado correctamente.",
             "COD_CLIENTE": user.COD_CLIENTE,
             "rol": user.rol
         }, status=status.HTTP_201_CREATED)
 
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    
+class UserAdminViewSet(viewsets.ModelViewSet):
+    queryset = ClienteNuevo.objects.all().order_by("-creado_en")
+    serializer_class = AdminUserSerializer
+    permission_classes = [IsAdmin]  # listar/editar: admin y superadmin
+    lookup_field = "COD_CLIENTE"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        q = self.request.query_params.get("q")
+        if q:
+            qs = qs.filter(
+                Q(COD_CLIENTE__icontains=q) |
+                Q(EMAIL__icontains=q) |
+                Q(NOMBRE_PILA__icontains=q) |
+                Q(APE_PATERNO__icontains=q) |
+                Q(APE_MATERNO__icontains=q) |
+                Q(NOMBRES__icontains=q)
+            )
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        # Solo SUPERADMIN crea cuentas
+        if not IsSuperAdmin().has_permission(request, self):
+            return Response({"detail": "Solo superadmin puede crear usuarios."}, status=403)
+        return super().create(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"])
+    def toggle_active(self, request, COD_CLIENTE=None):
+        user = self.get_object()
+        user.is_active = not user.is_active
+        user.save(update_fields=["is_active"])
+        return Response({"COD_CLIENTE": user.COD_CLIENTE, "is_active": user.is_active})
+
+    @action(detail=True, methods=["post"])
+    def reset_password(self, request, COD_CLIENTE=None):
+        user = self.get_object()
+        new_password = request.data.get("new_password")
+        if not new_password:
+            return Response({"detail": "Debe enviar new_password"}, status=400)
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        return Response({"detail": "Contraseña reiniciada"})
+
+    @action(detail=True, methods=["post"], permission_classes=[IsSuperAdmin])
+    def set_role(self, request, COD_CLIENTE=None):
+        user = self.get_object()
+        role = request.data.get("rol")
+        if role not in ["cliente", "admin", "superadmin"]:
+            return Response({"detail": "Rol inválido"}, status=400)
+        user.rol = role
+        user.is_staff = role in ["admin", "superadmin"]
+        user.is_superuser = role == "superadmin"
+        user.save(update_fields=["rol", "is_staff", "is_superuser"])
+        return Response({"detail": "Rol actualizado", "rol": user.rol})

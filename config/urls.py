@@ -22,4 +22,5 @@ urlpatterns = [
     path("api/", include("accounts.urls")),
     path("api/migrados/", include("accountsMigrados.urls")),
     path("api/streams/", include("streams.urls")),
+    path("api/accounts/", include("accounts.urls")),    
 ]

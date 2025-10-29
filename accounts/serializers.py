@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from .models import ClienteNuevo
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 
 ClienteNuevo = get_user_model()
 
@@ -97,19 +98,35 @@ class UpdateMeSerializer(serializers.ModelSerializer):
 
 
 class ChangePasswordSerializer(serializers.Serializer):
-    current_password = serializers.CharField()
-    new_password = serializers.CharField(min_length=6)
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_new_password = serializers.CharField(write_only=True, trim_whitespace=False)
 
     def validate(self, attrs):
         user = self.context["request"].user
+
         if not user.check_password(attrs["current_password"]):
-            raise serializers.ValidationError("La contraseña actual no es correcta.")
+            raise serializers.ValidationError({"current_password": "La contraseña actual no es correcta."})
+
+        if attrs["new_password"] != attrs["confirm_new_password"]:
+            raise serializers.ValidationError({"confirm_new_password": "La confirmación no coincide."})
+
+        if attrs["new_password"] == attrs["current_password"]:
+            raise serializers.ValidationError({"new_password": "La nueva contraseña no puede ser igual a la actual."})
+
+        # ⬇️ Captura y reubica los errores de validadores en 'new_password'
+        try:
+            validate_password(attrs["new_password"], user=user)
+        except serializers.ValidationError as e:
+            # e.messages es una lista de strings
+            raise serializers.ValidationError({"new_password": e.messages})
+
         return attrs
 
     def save(self, **kwargs):
         user = self.context["request"].user
         user.set_password(self.validated_data["new_password"])
-        user.save()
+        user.save(update_fields=["password"])
         return user
 
 class LoginSerializer(serializers.Serializer):
@@ -147,3 +164,36 @@ class LoginSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+#Gestionar usuarios desde el admin
+class AdminUserSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+
+    class Meta:
+        model = ClienteNuevo
+        fields = [
+            "COD_CLIENTE","NOMBRE_PILA","APE_PATERNO","APE_MATERNO","NOMBRES",
+            "DIRECCION","COD_DOCUMENTO","NRO_DOCUMENTO","TELEFONO_REF","SEXO",
+            "EMAIL","rol","is_active","is_staff","is_superuser",
+            "sincronizado","migrado","creado_en","actualizado_en",
+            "password",
+        ]
+        read_only_fields = ["creado_en","actualizado_en","is_staff","is_superuser"]
+
+    def create(self, validated_data):
+        password = validated_data.pop("password", None)
+        user = ClienteNuevo.objects.create_user(**validated_data)
+        if password:
+            user.set_password(password)
+        user.save()
+        return user
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+        for k, v in validated_data.items():
+            setattr(instance, k, v)
+        if password:
+            instance.set_password(password)
+        instance.save()
+        return instance
+    
